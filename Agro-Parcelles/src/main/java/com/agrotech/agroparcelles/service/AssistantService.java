@@ -26,10 +26,12 @@ import java.util.Map;
 
 /**
  * Assistant IA : chat conversationnel et analyse de photo pour repérer des signes de
- * maladie/ravageur. Relaie vers le microservice Python (sentinel-service), qui appelle Claude.
+ * maladie/ravageur. Relaie vers le microservice Python (sentinel-service), qui appelle le LLM
+ * open source auto-hébergé (Ollama) pour le chat. L'analyse de photo n'est pas encore
+ * disponible côté Python (en attente du modèle local manioc/cacao).
  *
- * Important : ni le chat ni l'analyse de photo ne sont un diagnostic certain — on reste honnête
- * sur l'incertitude (voir le system prompt côté Python, assistant.py).
+ * Important : le chat n'est pas un diagnostic certain — on reste honnête sur l'incertitude
+ * (voir le system prompt côté Python, assistant.py).
  */
 @Slf4j
 @Service

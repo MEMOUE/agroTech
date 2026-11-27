@@ -51,7 +51,6 @@ services:
       GEE_PROJECT: ${GEE_PROJECT:-}
       GEE_SERVICE_ACCOUNT: ${GEE_SERVICE_ACCOUNT:-}
       GEE_PRIVATE_KEY_FILE: /secrets/gee-key.json
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODELE_CHAT: ${OLLAMA_MODELE_CHAT:-llama3.2}
     volumes:

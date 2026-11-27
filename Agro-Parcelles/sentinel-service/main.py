@@ -16,7 +16,8 @@ lus depuis l'environnement, jamais en dur :
 Si ces variables sont absentes, /extract renvoie 503 avec un message explicite.
 
 Assistant IA : /assistant/chat utilise un LLM open source auto-hébergé (Ollama, voir OLLAMA_URL /
-OLLAMA_MODELE_CHAT) ; /assistant/pest-photo nécessite ANTHROPIC_API_KEY (clé API Anthropic, vision).
+OLLAMA_MODELE_CHAT). /assistant/pest-photo n'est pas encore disponible (en attente du modèle local
+manioc/cacao, voir modele-maladies/) : aucune API payante n'est utilisée dans ce projet.
 Voir assistant.py.
 """
 import math

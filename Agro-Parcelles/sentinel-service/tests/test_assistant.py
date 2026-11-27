@@ -12,9 +12,8 @@ import pytest
 import assistant
 
 
-def test_analyser_photo_refuse_sans_cle(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
+def test_analyser_photo_pas_encore_disponible():
+    with pytest.raises(RuntimeError, match="pas encore disponible"):
         assistant.analyser_photo("ZmFrZQ==", "image/jpeg", {})
 
 
@@ -27,47 +26,6 @@ def test_parser_json_reponse_extrait_objet():
 def test_parser_json_reponse_echoue_sans_json():
     with pytest.raises(ValueError):
         assistant._parser_json_reponse("pas de json ici")
-
-
-class _BlocTexte:
-    def __init__(self, texte):
-        self.type = "text"
-        self.text = texte
-
-
-class _ReponseFactice:
-    def __init__(self, texte):
-        self.content = [_BlocTexte(texte)]
-
-
-class _MessagesFactice:
-    def __init__(self, texte):
-        self._texte = texte
-
-    def create(self, **kwargs):
-        return _ReponseFactice(self._texte)
-
-
-class _ClientFactice:
-    def __init__(self, texte):
-        self.messages = _MessagesFactice(texte)
-
-
-def test_analyser_photo_repli_si_reponse_non_structuree(monkeypatch):
-    monkeypatch.setattr(assistant, "_client_claude", lambda: _ClientFactice("réponse illisible sans JSON"))
-    resultat = assistant.analyser_photo("ZmFrZQ==", "image/jpeg", {})
-    assert resultat["hypotheses"] == []
-    assert "diagnostic" in resultat["avertissement"].lower() or "agronome" in resultat["avertissement"].lower()
-
-
-def test_analyser_photo_parse_json_valide(monkeypatch):
-    texte = ('{"observations": "taches brunes sur les feuilles", '
-             '"hypotheses": [{"cause": "mildiou", "confiance": "moyenne"}], '
-             '"recommandation": "surveiller", "avertissement": "confirmer avec un agronome"}')
-    monkeypatch.setattr(assistant, "_client_claude", lambda: _ClientFactice(texte))
-    resultat = assistant.analyser_photo("ZmFrZQ==", "image/jpeg", {})
-    assert resultat["hypotheses"][0]["cause"] == "mildiou"
-    assert resultat["avertissement"] == "confirmer avec un agronome"
 
 
 class _ReponseHttpFactice(io.BytesIO):
@@ -87,7 +45,7 @@ def test_repondre_chat_utilise_ollama(monkeypatch):
     assert reponse == "La parcelle va bien."
 
 
-def test_repondre_chat_ne_necessite_pas_de_cle_anthropic(monkeypatch):
+def test_repondre_chat_ne_necessite_aucune_cle_api(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     corps = json.dumps({"message": {"content": "ok"}}).encode()
     monkeypatch.setattr(assistant.urllib.request, "urlopen", lambda req, timeout=None: _ReponseHttpFactice(corps))

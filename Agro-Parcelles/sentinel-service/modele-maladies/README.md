@@ -1,8 +1,8 @@
 # Modèle de détection des maladies (manioc / cacao)
 
 Dossier autonome : aucun fichier du reste du projet n'est touché. Ne sera branché sur
-l'application (remplacement de l'appel à Claude dans `assistant.py`) qu'une fois le
-modèle entraîné et sa précision vérifiée.
+l'application (`analyser_photo` dans `assistant.py`, qui lève pour l'instant une erreur
+"pas encore disponible") qu'une fois le modèle entraîné et sa précision vérifiée.
 
 ## 1. Préparer les données
 
@@ -64,7 +64,7 @@ Le modèle est sauvegardé automatiquement à chaque fois que la perte de valida
 
 Une fois un modèle qui vous satisfait sur `test/` :
 - Revenez me voir avec le fichier `.pth` + `.classes.json` et je le branche dans
-  `sentinel-service` (nouvel endpoint, remplace l'appel à Claude dans l'analyse de photo),
+  `sentinel-service` (dans `analyser_photo`, à la place de l'erreur "pas encore disponible"),
   connecté à l'upload photo déjà existant dans l'interface (widget flottant + fiche parcelle).
 - Si la précision n'est pas suffisante sur certaines classes : revenez au jeu de données
   (plus d'images pour les classes faibles) plutôt qu'au réglage du modèle — c'est presque
