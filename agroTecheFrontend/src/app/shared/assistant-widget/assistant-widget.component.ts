@@ -40,6 +40,7 @@ export class AssistantWidgetComponent {
   }
 
   protected ouvrirPhoto(): void {
+    if (!this.auth.isLoggedIn()) return; // analyse de photo réservée aux comptes connectés
     this.vue.set('chat');
     setTimeout(() => this.fichierPhotoRef?.nativeElement.click());
   }
