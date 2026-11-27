@@ -15,8 +15,9 @@ lus depuis l'environnement, jamais en dur :
 
 Si ces variables sont absentes, /extract renvoie 503 avec un message explicite.
 
-Assistant IA (/assistant/chat, /assistant/pest-photo) : nécessite ANTHROPIC_API_KEY (clé API
-Anthropic), également lue depuis l'environnement. Voir assistant.py.
+Assistant IA : /assistant/chat utilise un LLM open source auto-hébergé (Ollama, voir OLLAMA_URL /
+OLLAMA_MODELE_CHAT) ; /assistant/pest-photo nécessite ANTHROPIC_API_KEY (clé API Anthropic, vision).
+Voir assistant.py.
 """
 import math
 import os

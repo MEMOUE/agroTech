@@ -33,6 +33,14 @@ services:
       postgres-db:
         condition: service_healthy
 
+  # --- LLM open source auto-hébergé (chat de l'assistant IA) ---
+  ollama:
+    image: ollama/ollama:latest
+    container_name: agro-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    # Pas de port publié : utilisé uniquement en interne par sentinel-service.
+
   # --- Service satellite (Sentinel) utilisé par Agro-Parcelles ---
   sentinel-service:
     build: ./Agro-Parcelles/sentinel-service
@@ -44,8 +52,13 @@ services:
       GEE_SERVICE_ACCOUNT: ${GEE_SERVICE_ACCOUNT:-}
       GEE_PRIVATE_KEY_FILE: /secrets/gee-key.json
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODELE_CHAT: ${OLLAMA_MODELE_CHAT:-llama3.2}
     volumes:
       - ./Agro-Parcelles/sentinel-service/secrets:/secrets:ro
+    depends_on:
+      ollama:
+        condition: service_started
 
   # --- Application 2: Parcelles ---
   agro-parcelles:
@@ -83,3 +96,4 @@ services:
 
 volumes:
   pgdata:
+  ollama_data:

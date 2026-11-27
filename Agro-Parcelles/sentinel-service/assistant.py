@@ -1,12 +1,16 @@
 """
 Assistant IA (chat + analyse de photo) — Agro-Parcelles.
 
-Utilise l'API Anthropic (Claude) pour :
-  - répondre aux questions générales de l'agriculteur sur sa parcelle/ses cultures (chat) ;
-  - analyser une photo d'une culture pour repérer des signes visibles de maladie/ravageur.
+  - Chat (répondre_chat) : LLM open source auto-hébergé via Ollama (ex. Llama 3.2), gratuit,
+    sans clé API. Voir OLLAMA_URL / OLLAMA_MODELE_CHAT ci-dessous.
+  - Analyse de photo (analyser_photo) : encore l'API Anthropic (Claude, vision) — un modèle
+    Llama 3.2 texte seul ne peut pas analyser une image ; les variantes Llama 3.2 vision (11B/90B)
+    sont trop lourdes pour un auto-hébergement sans GPU. À revoir séparément si besoin.
 
-Authentification : clé API lue depuis l'environnement (ANTHROPIC_API_KEY), jamais en dur.
-Si absente, les fonctions lèvent RuntimeError -> l'appelant (main.py) renvoie 503.
+Authentification de l'analyse de photo : clé API lue depuis l'environnement (ANTHROPIC_API_KEY),
+jamais en dur. Si absente, la fonction lève RuntimeError -> l'appelant (main.py) renvoie 503.
+Le chat n'a besoin d'aucune clé (modèle local), mais lève RuntimeError si Ollama est injoignable
+ou si le modèle n'a pas été téléchargé (`ollama pull <modèle>`).
 
 Principe directeur (honnêteté sur l'incertitude) : ni le chat ni l'analyse de photo ne doivent
 affirmer un diagnostic certain. Le system prompt impose de signaler l'incertitude, de ne jamais
@@ -15,11 +19,17 @@ inventer de chiffres, et de recommander un agronome local avant toute décision 
 """
 import json
 import os
+import urllib.error
+import urllib.request
 from typing import Any, Optional
 
-MODELE = "claude-sonnet-5-5"
-MAX_TOKENS_CHAT = 1024
+MODELE_PHOTO = "claude-sonnet-5-5"
 MAX_TOKENS_PHOTO = 1024
+
+# LLM de chat, auto-hébergé via Ollama (gratuit, pas de clé API).
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+OLLAMA_MODELE_CHAT = os.environ.get("OLLAMA_MODELE_CHAT", "llama3.2")
+OLLAMA_TIMEOUT_S = 120  # inférence CPU : nettement plus lente qu'une API cloud
 
 SYSTEM_PROMPT_CHAT = """Tu es l'assistant agronomique d'AgroTech, une application destinée aux petits \
 exploitants agricoles d'Afrique subsaharienne. Tu réponds en français, de façon simple et concrète.
@@ -52,8 +62,8 @@ caractéristiques et sans ambiguïté possible.
 - "avertissement" est obligatoire et ne doit jamais être omis."""
 
 
-def _client():
-    """Construit le client Anthropic. Lève RuntimeError si la clé API est absente."""
+def _client_claude():
+    """Construit le client Anthropic (analyse de photo uniquement). Lève RuntimeError si la clé est absente."""
     cle = os.environ.get("ANTHROPIC_API_KEY")
     if not cle:
         raise RuntimeError("Clé API Anthropic manquante : définissez ANTHROPIC_API_KEY.")
@@ -76,12 +86,11 @@ def _contexte_en_texte(contexte: dict[str, Any]) -> str:
 def repondre_chat(message: str, contexte: dict[str, Any],
                    historique: Optional[list[dict[str, str]]] = None) -> str:
     """
-    Envoie la question de l'agriculteur à Claude avec le contexte de sa parcelle.
-    `historique` : liste optionnelle de messages précédents [{"role": "user"|"assistant", "content": "..."}].
+    Envoie la question de l'agriculteur au LLM open source auto-hébergé (Ollama), avec le
+    contexte de sa parcelle. `historique` : liste optionnelle de messages précédents
+    [{"role": "user"|"assistant", "content": "..."}].
     """
-    client = _client()
-
-    messages: list[dict[str, str]] = []
+    messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT_CHAT}]
     for m in historique or []:
         if m.get("role") in ("user", "assistant") and m.get("content"):
             messages.append({"role": m["role"], "content": m["content"]})
@@ -89,13 +98,25 @@ def repondre_chat(message: str, contexte: dict[str, Any],
     contenu = f"Contexte de la parcelle :\n{_contexte_en_texte(contexte)}\n\nQuestion : {message}"
     messages.append({"role": "user", "content": contenu})
 
-    reponse = client.messages.create(
-        model=MODELE,
-        max_tokens=MAX_TOKENS_CHAT,
-        system=SYSTEM_PROMPT_CHAT,
-        messages=messages,
+    payload = json.dumps({
+        "model": OLLAMA_MODELE_CHAT,
+        "messages": messages,
+        "stream": False,
+    }).encode("utf-8")
+    requete = urllib.request.Request(
+        f"{OLLAMA_URL}/api/chat", data=payload,
+        headers={"Content-Type": "application/json"}, method="POST",
     )
-    return "".join(bloc.text for bloc in reponse.content if bloc.type == "text").strip()
+    try:
+        with urllib.request.urlopen(requete, timeout=OLLAMA_TIMEOUT_S) as r:
+            reponse = json.loads(r.read())
+    except urllib.error.URLError as e:
+        raise RuntimeError(
+            f"LLM local (Ollama) injoignable sur {OLLAMA_URL} : {e}. Vérifiez qu'Ollama tourne "
+            f"et que le modèle est téléchargé (ollama pull {OLLAMA_MODELE_CHAT})."
+        ) from e
+
+    return (reponse.get("message", {}).get("content") or "").strip()
 
 
 def _parser_json_reponse(texte: str) -> dict[str, Any]:
@@ -119,7 +140,7 @@ def analyser_photo(image_b64: str, mime_type: str, contexte: dict[str, Any]) -> 
     En cas de réponse du modèle non structurée, renvoie un résultat de repli honnête plutôt qu'une
     exception (l'agriculteur doit toujours recevoir une réponse, même prudente).
     """
-    client = _client()
+    client = _client_claude()
 
     contenu = [
         {"type": "image", "source": {"type": "base64", "media_type": mime_type, "data": image_b64}},
@@ -128,7 +149,7 @@ def analyser_photo(image_b64: str, mime_type: str, contexte: dict[str, Any]) -> 
     ]
 
     reponse = client.messages.create(
-        model=MODELE,
+        model=MODELE_PHOTO,
         max_tokens=MAX_TOKENS_PHOTO,
         system=SYSTEM_PROMPT_PHOTO,
         messages=[{"role": "user", "content": contenu}],
