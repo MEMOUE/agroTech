@@ -24,7 +24,7 @@ public class AuthValidationClient {
         try {
             return restClient.get()
                     .uri("/api/auth/validate")
-                    .header("Authorization", "Bearer " + token)
+                    .header("Authorization","Bearer " + token)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, (req, res) -> {})
                     .body(TokenValidationResponse.class);
