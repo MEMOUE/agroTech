@@ -31,6 +31,14 @@ export class AssistantWidgetComponent {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private recognition: any = null;
 
+  constructor() {
+    // Profil (et son id) nécessaire pour que le chat général connaisse les parcelles de
+    // l'agriculteur ; peut ne pas être encore chargé si on arrive directement sur cette page.
+    if (this.auth.isLoggedIn() && !this.auth.currentUser()) {
+      this.auth.getProfile().subscribe({ error: () => {} });
+    }
+  }
+
   protected basculerMenu(): void {
     this.vue.update(v => (v === 'ferme' ? 'menu' : 'ferme'));
   }
@@ -68,7 +76,7 @@ export class AssistantWidgetComponent {
     const parcelleId = this.idParcelleCourante();
     const appel$ = parcelleId
       ? this.assistantService.chatParcelle(parcelleId, texte, historique)
-      : this.assistantService.chatGeneral(texte, historique);
+      : this.assistantService.chatGeneral(texte, historique, this.auth.currentUser()?.id);
 
     appel$.subscribe({
       next: (res) => {

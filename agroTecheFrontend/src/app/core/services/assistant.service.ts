@@ -9,9 +9,12 @@ const API = 'http://localhost:8082/api';
 export class AssistantService {
   private http = inject(HttpClient);
 
-  /** Chat général (aucune parcelle précise) : utilisé par le widget flottant. */
-  chatGeneral(message: string, historique: ChatMessage[]): Observable<ChatResponse> {
-    return this.http.post<ChatResponse>(`${API}/assistant/chat`, { message, historique });
+  /**
+   * Chat général (aucune parcelle précise) : utilisé par le widget flottant. `idUser`, quand
+   * connu (agriculteur connecté), permet à l'assistant de connaître ses parcelles/cultures.
+   */
+  chatGeneral(message: string, historique: ChatMessage[], idUser?: number | null): Observable<ChatResponse> {
+    return this.http.post<ChatResponse>(`${API}/assistant/chat`, { message, historique, idUser });
   }
 
   /** Chat avec le contexte d'une parcelle précise. */

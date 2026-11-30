@@ -57,11 +57,17 @@ public class AssistantService {
         return RestClient.builder().requestFactory(factory).build();
     }
 
-    /** Contexte général de l'app, sans parcelle précise (chat depuis le widget flottant hors fiche parcelle). */
+    /**
+     * Chat général (pas de parcelle précise sélectionnée). Si l'agriculteur est connecté
+     * (idUser fourni), le contexte inclut l'ensemble de ses parcelles et cultures en cours,
+     * pour que l'assistant connaisse son exploitation même hors d'une fiche parcelle précise.
+     * Sans idUser (visiteur non connecté), contexte générique sur l'agriculture.
+     */
     public String chatGeneral(ChatRequest request) {
-        Map<String, Object> contexte = Map.of(
-                "application", "AgroTech",
-                "info", "Assistant général : aucune parcelle précise sélectionnée par l'utilisateur pour l'instant.");
+        Map<String, Object> contexte = request.getIdUser() != null
+                ? construireContexteExploitation(request.getIdUser())
+                : Map.of("application", "AgroTech",
+                         "info", "Visiteur non connecté : pas de parcelle ni de compte associé.");
         return appelerChat(request.getMessage(), contexte, request.getHistorique());
     }
 
@@ -108,6 +114,32 @@ public class AssistantService {
         Map<String, Object> reponse = appeler("/assistant/chat", payload);
         Object texte = reponse.get("reponse");
         return texte != null ? texte.toString() : "";
+    }
+
+    /** Vue d'ensemble de l'exploitation d'un agriculteur : toutes ses parcelles et leurs cultures en cours. */
+    private Map<String, Object> construireContexteExploitation(Long idUser) {
+        List<Parcelle> parcelles = parcelleRepository.findByIdUser(idUser);
+
+        Map<String, Object> contexte = new LinkedHashMap<>();
+        contexte.put("application", "AgroTech");
+        contexte.put("nombreParcelles", parcelles.size());
+        contexte.put("superficieTotaleHa", parcelles.stream().mapToDouble(Parcelle::getSuperficie).sum());
+        contexte.put("parcelles", parcelles.stream().map(p -> {
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("nom", p.getNomParcelle());
+            info.put("superficieHa", p.getSuperficie());
+            info.put("culturesEnCours", objectifCultureRepository
+                    .findByParcelleIdAndStatutOrderByCreatedAtDesc(p.getId(), ObjectifCulture.STATUT_EN_COURS)
+                    .stream()
+                    .map(ObjectifCulture::getCulture)
+                    .toList());
+            return info;
+        }).toList());
+
+        if (parcelles.isEmpty()) {
+            contexte.put("info", "Cet agriculteur n'a encore enregistré aucune parcelle.");
+        }
+        return contexte;
     }
 
     private Map<String, Object> construireContexteParcelle(Long parcelleId) {

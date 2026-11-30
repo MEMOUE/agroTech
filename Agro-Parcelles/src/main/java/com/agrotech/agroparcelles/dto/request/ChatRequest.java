@@ -22,4 +22,8 @@ public class ChatRequest {
     @Schema(description = "Messages précédents de la conversation, role = user|assistant")
     @Builder.Default
     private List<Map<String, String>> historique = List.of();
+
+    @Schema(description = "Id de l'agriculteur connecté (chat général uniquement) : permet à l'assistant "
+            + "de connaître ses parcelles/cultures. Absent ou null pour un visiteur non connecté.")
+    private Long idUser;
 }
