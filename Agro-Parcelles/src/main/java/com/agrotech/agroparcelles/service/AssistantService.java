@@ -7,6 +7,7 @@ import com.agrotech.agroparcelles.entity.ObjectifCulture;
 import com.agrotech.agroparcelles.entity.Parcelle;
 import com.agrotech.agroparcelles.exception.ResourceNotFoundException;
 import com.agrotech.agroparcelles.exception.SatelliteDataException;
+import com.agrotech.agroparcelles.repository.MesureSatelliteRepository;
 import com.agrotech.agroparcelles.repository.ObjectifCultureRepository;
 import com.agrotech.agroparcelles.repository.ParcelleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,6 +44,7 @@ public class AssistantService {
 
     private final ParcelleRepository parcelleRepository;
     private final ObjectifCultureRepository objectifCultureRepository;
+    private final MesureSatelliteRepository mesureSatelliteRepository;
     private final RecommandationService recommandationService;
     // Pas de bean ObjectMapper auto-configuré dans ce projet (voir CatalogueCultures) : instance dédiée.
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -133,6 +135,8 @@ public class AssistantService {
                     .stream()
                     .map(ObjectifCulture::getCulture)
                     .toList());
+            Map<String, Object> satellite = donneesSatellite(p.getId());
+            if (satellite != null) info.put("donneesSatellite", satellite);
             return info;
         }).toList());
 
@@ -163,6 +167,9 @@ public class AssistantService {
                 .toList();
         contexte.put("culturesEnCours", cultures);
 
+        Map<String, Object> satellite = donneesSatellite(parcelleId);
+        if (satellite != null) contexte.put("donneesSatellite", satellite);
+
         try {
             RecommandationResponse reco = recommandationService.recommander(parcelle, 3);
             contexte.put("culturesRecommandees", reco.getRecommandations().stream()
@@ -174,6 +181,26 @@ public class AssistantService {
         }
 
         return contexte;
+    }
+
+    /**
+     * Dernière mesure satellite (NDVI Sentinel-2, radar Sentinel-1) déjà stockée en base pour la
+     * parcelle — lue en base, aucun appel Earth Engine (donc rapide, utilisable à chaque message).
+     * null si aucune mesure n'a encore été collectée pour cette parcelle.
+     */
+    private Map<String, Object> donneesSatellite(Long parcelleId) {
+        return mesureSatelliteRepository.findFirstByParcelleIdOrderByDateMesureDesc(parcelleId)
+                .map(m -> {
+                    Map<String, Object> info = new LinkedHashMap<>();
+                    info.put("dateMesure", m.getDateMesure());
+                    info.put("ndviMoyen", m.getNdviMoyen());
+                    info.put("couvertureNuageusePct", m.getCouvertureNuageusePct());
+                    info.put("radarVvDb", m.getVvDb());
+                    info.put("radarVhDb", m.getVhDb());
+                    info.put("rvi", m.getRvi());
+                    return info;
+                })
+                .orElse(null);
     }
 
     @SuppressWarnings("unchecked")

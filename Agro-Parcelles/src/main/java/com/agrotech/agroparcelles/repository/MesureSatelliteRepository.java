@@ -15,6 +15,9 @@ public interface MesureSatelliteRepository extends JpaRepository<MesureSatellite
 
     List<MesureSatellite> findByParcelleIdAndDateMesureBetweenOrderByDateMesure(Long parcelleId, LocalDate debut, LocalDate fin);
 
+    /** Dernière mesure connue (la plus récente), déjà stockée en base — pas d'appel Earth Engine. */
+    Optional<MesureSatellite> findFirstByParcelleIdOrderByDateMesureDesc(Long parcelleId);
+
     boolean existsByParcelleIdAndDateMesure(Long parcelleId, LocalDate dateMesure);
 
     @Query("select max(m.dateMesure) from MesureSatellite m where m.parcelleId = :parcelleId")
