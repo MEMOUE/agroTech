@@ -35,4 +35,9 @@ export class AssistantService {
     form.append('photo', photo);
     return this.http.post<PestPhotoAnalysis>(`${API}/assistant/pest-photo`, form);
   }
+
+  /** Synthèse vocale open source auto-hébergée (Piper, aucune clé API) : audio WAV du texte lu à voix haute. */
+  texteEnVoix(texte: string): Observable<Blob> {
+    return this.http.post(`${API}/assistant/tts`, { texte }, { responseType: 'blob' });
+  }
 }

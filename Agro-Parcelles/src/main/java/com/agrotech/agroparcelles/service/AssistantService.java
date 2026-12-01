@@ -108,6 +108,29 @@ public class AssistantService {
         return analyserPhotoAvecContexte(imageB64, mimeType, contexte);
     }
 
+    /**
+     * Lit un texte à voix haute : synthèse vocale Piper, open source auto-hébergée (aucune clé
+     * API), exécutée par sentinel-service. Utilisé pour la réponse de l'assistant quand l'échange
+     * est 100% vocal (agriculteur qui ne sait pas lire/écrire).
+     */
+    public byte[] syntheserVoix(String texte) {
+        try {
+            byte[] audio = restClient.post()
+                    .uri(sentinelServiceUrl + "/assistant/tts")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("texte", texte))
+                    .retrieve()
+                    .body(byte[].class);
+            if (audio == null || audio.length == 0) {
+                throw new SatelliteDataException("Audio vide depuis l'assistant IA");
+            }
+            return audio;
+        } catch (RestClientException e) {
+            log.error("Erreur synthèse vocale ({}/assistant/tts): {}", sentinelServiceUrl, e.getMessage());
+            throw new SatelliteDataException("Synthèse vocale indisponible : " + e.getMessage());
+        }
+    }
+
     private PestPhotoAnalysisResponse analyserPhotoAvecContexte(String imageB64, String mimeType,
                                                                   Map<String, Object> contexte) {
         Map<String, Object> payload = new LinkedHashMap<>();

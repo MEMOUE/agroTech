@@ -53,8 +53,11 @@ services:
       GEE_PRIVATE_KEY_FILE: /secrets/gee-key.json
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODELE_CHAT: ${OLLAMA_MODELE_CHAT:-llama3.2}
+      PIPER_MODELE_VOIX: ${PIPER_MODELE_VOIX:-fr_FR-siwis-medium}
+      PIPER_DATA_DIR: /data/piper-voix
     volumes:
       - ./Agro-Parcelles/sentinel-service/secrets:/secrets:ro
+      - piper_voix:/data/piper-voix
     depends_on:
       ollama:
         condition: service_started
@@ -96,3 +99,4 @@ services:
 volumes:
   pgdata:
   ollama_data:
+  piper_voix:

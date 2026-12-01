@@ -18,6 +18,7 @@ Si ces variables sont absentes, /extract renvoie 503 avec un message explicite.
 Assistant IA : /assistant/chat utilise un LLM open source auto-hébergé (Ollama, voir OLLAMA_URL /
 OLLAMA_MODELE_CHAT). /assistant/pest-photo n'est pas encore disponible (en attente du modèle local
 manioc/cacao, voir modele-maladies/) : aucune API payante n'est utilisée dans ce projet.
+/assistant/tts lit un texte à voix haute via Piper, moteur TTS open source auto-hébergé (voir voix.py).
 Voir assistant.py.
 """
 import math
@@ -25,7 +26,7 @@ import os
 from datetime import date, timedelta
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -68,6 +69,10 @@ class PestPhotoRequest(BaseModel):
     image_b64: str = Field(..., description="Photo encodée en base64 (sans préfixe data:...)")
     mime_type: str = Field(default="image/jpeg")
     contexte: dict[str, Any] = Field(default_factory=dict)
+
+
+class TtsRequest(BaseModel):
+    texte: str
 
 
 # ---------------------------------------------------------------------------
@@ -567,3 +572,16 @@ def assistant_pest_photo(req: PestPhotoRequest) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Erreur assistant IA : {e}")
+
+
+@app.post("/assistant/tts")
+def assistant_tts(req: TtsRequest) -> Response:
+    import voix
+
+    try:
+        audio = voix.syntheser_voix(req.texte)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Erreur synthèse vocale : {e}")
+    return Response(content=audio, media_type="audio/wav")

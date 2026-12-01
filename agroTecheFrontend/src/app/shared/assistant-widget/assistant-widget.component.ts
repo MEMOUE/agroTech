@@ -30,6 +30,7 @@ export class AssistantWidgetComponent {
   @ViewChild('fichierPhoto') private fichierPhotoRef?: ElementRef<HTMLInputElement>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private recognition: any = null;
+  private audioEnCours?: HTMLAudioElement;
 
   constructor() {
     // Profil (et son id) nécessaire pour que le chat général connaisse les parcelles de
@@ -61,7 +62,7 @@ export class AssistantWidgetComponent {
   protected fermer(): void {
     this.vue.set('ferme');
     this.arreterVocal();
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    this.arreterLecture();
   }
 
   /**
@@ -136,13 +137,28 @@ export class AssistantWidgetComponent {
     this.enregistrement.set(false);
   }
 
-  /** Synthèse vocale du navigateur (gratuite, sans service tiers) : lit la réponse à voix haute. */
+  /**
+   * Synthèse vocale open source auto-hébergée (Piper, via sentinel-service — aucune clé API,
+   * aucun service tiers) : récupère l'audio de la réponse et le joue. Pas bloquant si le
+   * service de synthèse est indisponible : la réponse reste affichée en texte.
+   */
   private lireAVoixHaute(texte: string): void {
-    if (!('speechSynthesis' in window) || !texte) return;
-    window.speechSynthesis.cancel(); // n'empile pas les lectures si plusieurs réponses arrivent vite
-    const diction = new SpeechSynthesisUtterance(texte);
-    diction.lang = 'fr-FR';
-    window.speechSynthesis.speak(diction);
+    if (!texte) return;
+    this.arreterLecture();
+    this.assistantService.texteEnVoix(texte).subscribe({
+      next: (audio) => {
+        const url = URL.createObjectURL(audio);
+        this.audioEnCours = new Audio(url);
+        this.audioEnCours.onended = () => URL.revokeObjectURL(url);
+        this.audioEnCours.play();
+      },
+      error: () => {}, // la réponse reste lisible à l'écran même sans lecture vocale
+    });
+  }
+
+  private arreterLecture(): void {
+    this.audioEnCours?.pause();
+    this.audioEnCours = undefined;
   }
 
   /**

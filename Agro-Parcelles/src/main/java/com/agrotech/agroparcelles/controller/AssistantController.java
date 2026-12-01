@@ -3,6 +3,7 @@ package com.agrotech.agroparcelles.controller;
 import com.agrotech.agroparcelles.dto.reponse.ChatResponse;
 import com.agrotech.agroparcelles.dto.reponse.PestPhotoAnalysisResponse;
 import com.agrotech.agroparcelles.dto.request.ChatRequest;
+import com.agrotech.agroparcelles.dto.request.TtsRequest;
 import com.agrotech.agroparcelles.service.AssistantService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,6 +13,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -82,6 +84,19 @@ public class AssistantController {
             @RequestParam("photo") MultipartFile photo) {
         String imageB64 = decoderPhoto(photo);
         return ResponseEntity.ok(assistantService.analyserPhoto(id, imageB64, photo.getContentType()));
+    }
+
+    @Operation(summary = "Lire un texte à voix haute",
+               description = "Synthèse vocale open source auto-hébergée (Piper, aucune clé API). " +
+                             "Utilisé pour un échange 100% vocal avec l'assistant.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Audio WAV"),
+        @ApiResponse(responseCode = "503", description = "Synthèse vocale indisponible", content = @Content)
+    })
+    @PostMapping("/api/assistant/tts")
+    public ResponseEntity<byte[]> tts(@Valid @RequestBody TtsRequest request) {
+        byte[] audio = assistantService.syntheserVoix(request.getTexte());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/wav")).body(audio);
     }
 
     private String decoderPhoto(MultipartFile photo) {
