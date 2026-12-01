@@ -61,9 +61,14 @@ export class AssistantWidgetComponent {
   protected fermer(): void {
     this.vue.set('ferme');
     this.arreterVocal();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
 
-  protected envoyer(): void {
+  /**
+   * @param parlerReponse Lire la réponse à voix haute à l'arrivée (échange 100% vocal, pour un
+   * agriculteur qui ne sait pas lire/écrire) : déclenché automatiquement après une dictée.
+   */
+  protected envoyer(parlerReponse = false): void {
     const texte = this.saisie().trim();
     if (!texte || this.envoiEnCours()) return;
 
@@ -82,6 +87,7 @@ export class AssistantWidgetComponent {
       next: (res) => {
         this.messages.update(m => [...m, { role: 'assistant', content: res.reponse }]);
         this.envoiEnCours.set(false);
+        if (parlerReponse) this.lireAVoixHaute(res.reponse);
       },
       error: () => {
         this.erreur.set("L'assistant est momentanément indisponible. Réessayez plus tard.");
@@ -90,7 +96,11 @@ export class AssistantWidgetComponent {
     });
   }
 
-  /** Dictée vocale (reconnaissance du navigateur) : remplit le champ de saisie, l'envoi reste manuel. */
+  /**
+   * Dictée vocale (reconnaissance du navigateur). Dès que l'agriculteur arrête de parler, la
+   * question part automatiquement et la réponse est lue à voix haute : un utilisateur qui ne
+   * sait pas lire ou écrire peut ainsi échanger avec l'assistant uniquement à la voix.
+   */
   protected basculerVocal(): void {
     if (this.enregistrement()) {
       this.arreterVocal();
@@ -113,7 +123,10 @@ export class AssistantWidgetComponent {
       this.saisie.set(this.saisie() ? `${this.saisie()} ${texte}` : texte);
     };
     this.recognition.onerror = () => this.enregistrement.set(false);
-    this.recognition.onend = () => this.enregistrement.set(false);
+    this.recognition.onend = () => {
+      this.enregistrement.set(false);
+      if (this.saisie().trim()) this.envoyer(true);
+    };
     this.recognition.start();
     this.enregistrement.set(true);
   }
@@ -121,6 +134,15 @@ export class AssistantWidgetComponent {
   private arreterVocal(): void {
     this.recognition?.stop();
     this.enregistrement.set(false);
+  }
+
+  /** Synthèse vocale du navigateur (gratuite, sans service tiers) : lit la réponse à voix haute. */
+  private lireAVoixHaute(texte: string): void {
+    if (!('speechSynthesis' in window) || !texte) return;
+    window.speechSynthesis.cancel(); // n'empile pas les lectures si plusieurs réponses arrivent vite
+    const diction = new SpeechSynthesisUtterance(texte);
+    diction.lang = 'fr-FR';
+    window.speechSynthesis.speak(diction);
   }
 
   /**
