@@ -17,7 +17,7 @@ public class SwaggerConfig {
                 .info(new Info()
                         .title("Agro-Parcelles API")
                         .version("1.0")
-                        .description("Gestion des parcelles agricoles - plateforme AgroTech"))
+                        .description("Gestion des parcelles agricoles - plateforme AgroDecision"))
                 .addSecurityItem(new SecurityRequirement().addList("Bearer"))
                 .components(new Components()
                         .addSecuritySchemes("Bearer",

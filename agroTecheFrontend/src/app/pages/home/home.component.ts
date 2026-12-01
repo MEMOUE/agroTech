@@ -64,12 +64,12 @@ export class HomeComponent {
   ];
 
   readonly languages = [
-    { code: 'FR',  name: 'Français', region: 'Langue officielle',        grad: 'from-green-500 to-emerald-600', phrase: 'Bienvenue sur AgroTech' },
-    { code: 'FUL', name: 'Fulfulde', region: 'Cameroun · Nigeria · Sahel', grad: 'from-amber-500 to-orange-600', phrase: 'Bisimilla e AgroTech' },
-    { code: 'EWO', name: 'Ewondo',   region: 'Cameroun',                  grad: 'from-sky-500 to-blue-600',     phrase: 'Akiba na AgroTech' },
-    { code: 'HAS', name: 'Hausa',    region: 'Nigeria · Niger',           grad: 'from-purple-500 to-fuchsia-600', phrase: 'Maraba da AgroTech' },
-    { code: 'BAM', name: 'Bambara',  region: 'Mali',                      grad: 'from-rose-500 to-red-600',     phrase: 'Aw bisimilla AgroTech' },
-    { code: 'WOL', name: 'Wolof',    region: 'Sénégal',                   grad: 'from-teal-500 to-cyan-600',    phrase: 'Dalal ak AgroTech' },
+    { code: 'FR',  name: 'Français', region: 'Langue officielle',        grad: 'from-green-500 to-emerald-600', phrase: 'Bienvenue sur AgroDecision' },
+    { code: 'FUL', name: 'Fulfulde', region: 'Cameroun · Nigeria · Sahel', grad: 'from-amber-500 to-orange-600', phrase: 'Bisimilla e AgroDecision' },
+    { code: 'EWO', name: 'Ewondo',   region: 'Cameroun',                  grad: 'from-sky-500 to-blue-600',     phrase: 'Akiba na AgroDecision' },
+    { code: 'HAS', name: 'Hausa',    region: 'Nigeria · Niger',           grad: 'from-purple-500 to-fuchsia-600', phrase: 'Maraba da AgroDecision' },
+    { code: 'BAM', name: 'Bambara',  region: 'Mali',                      grad: 'from-rose-500 to-red-600',     phrase: 'Aw bisimilla AgroDecision' },
+    { code: 'WOL', name: 'Wolof',    region: 'Sénégal',                   grad: 'from-teal-500 to-cyan-600',    phrase: 'Dalal ak AgroDecision' },
   ];
 
   /** Liste doublée pour un défilement infini sans coupure. */

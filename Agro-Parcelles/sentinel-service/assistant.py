@@ -25,7 +25,7 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODELE_CHAT = os.environ.get("OLLAMA_MODELE_CHAT", "llama3.2")
 OLLAMA_TIMEOUT_S = 120  # inférence CPU : nettement plus lente qu'une API cloud
 
-SYSTEM_PROMPT_CHAT = """Tu es l'assistant agronomique d'AgroTech, une application destinée aux petits \
+SYSTEM_PROMPT_CHAT = """Tu es l'assistant agronomique d'AgroDecision, une application destinée aux petits \
 exploitants agricoles d'Afrique subsaharienne. Tu réponds en français, de façon simple et concrète.
 
 Règles impératives :

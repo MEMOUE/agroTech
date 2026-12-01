@@ -17,7 +17,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Agro-Auth API")
                         .version("1.0")
-                        .description("Service d'authentification pour la plateforme AgroTech")
+                        .description("Service d'authentification pour la plateforme AgroDecision")
                 )
                 .addSecurityItem(new SecurityRequirement().addList("Bearer"))
                 .components(new Components()

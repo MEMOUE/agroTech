@@ -80,7 +80,7 @@ public class AssistantService {
     public String chatGeneral(ChatRequest request) {
         Map<String, Object> contexte = request.getIdUser() != null
                 ? construireContexteExploitation(request.getIdUser())
-                : Map.of("application", "AgroTech",
+                : Map.of("application", "AgroDecision",
                          "info", "Visiteur non connecté : pas de parcelle ni de compte associé.");
         return appelerChat(request.getMessage(), contexte, request.getHistorique());
     }
@@ -102,7 +102,7 @@ public class AssistantService {
      */
     public PestPhotoAnalysisResponse analyserPhotoGeneral(String imageB64, String mimeType) {
         Map<String, Object> contexte = Map.of(
-                "application", "AgroTech",
+                "application", "AgroDecision",
                 "info", "Photo générale : aucune parcelle précise associée, la plante peut ne pas être cultivée "
                         + "sur une parcelle enregistrée par l'utilisateur.");
         return analyserPhotoAvecContexte(imageB64, mimeType, contexte);
@@ -162,7 +162,7 @@ public class AssistantService {
         List<Parcelle> parcelles = parcelleRepository.findByIdUser(idUser);
 
         Map<String, Object> contexte = new LinkedHashMap<>();
-        contexte.put("application", "AgroTech");
+        contexte.put("application", "AgroDecision");
         contexte.put("nombreParcelles", parcelles.size());
         contexte.put("superficieTotaleHa", parcelles.stream().mapToDouble(Parcelle::getSuperficie).sum());
         contexte.put("parcelles", parcelles.stream().map(this::detailsParcelle).toList());
