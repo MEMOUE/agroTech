@@ -21,3 +21,31 @@
 .menu-icone {
   animation: apparition 0.18s ease-out backwards;
 }
+
+@keyframes dodeline {
+  0%, 100% { transform: rotate(-8deg) translateY(0); }
+  50%      { transform: rotate(8deg) translateY(-2px); }
+}
+
+.robot-reflexion {
+  transform-origin: 50% 85%;
+  animation: dodeline 0.9s ease-in-out infinite;
+}
+
+.robot-reflexion .robot-reflexion-antenne {
+  animation: clignement 0.6s ease-in-out infinite;
+}
+
+@keyframes rebond {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30%           { transform: translateY(-4px); opacity: 1; }
+}
+
+.point-rebond {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #16a34a;
+  display: inline-block;
+  animation: rebond 0.9s ease-in-out infinite;
+}

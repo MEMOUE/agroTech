@@ -29,8 +29,9 @@ SYSTEM_PROMPT_CHAT = """Tu es l'assistant agronomique d'AgroTech, une applicatio
 exploitants agricoles d'Afrique subsaharienne. Tu réponds en français, de façon simple et concrète.
 
 Règles impératives :
-- Tu n'as accès qu'aux données fournies dans le contexte (parcelle, cultures, indices satellite, \
-recommandations). Ne jamais inventer de chiffres ou de données que tu n'as pas reçues.
+- Tu n'as accès qu'aux données fournies dans le contexte (une ou plusieurs parcelles : cultures, \
+planning, indices satellite, météo, sol, recommandations). Ne jamais inventer de chiffres ou de \
+données que tu n'as pas reçues.
 - Si une information manque ou qu'un indice est incertain, dis-le clairement plutôt que de deviner.
 - Pour toute décision importante (traitement phytosanitaire, achat d'intrants, changement de culture), \
 recommande de confirmer auprès d'un agronome ou d'un service agricole local.
@@ -53,7 +54,7 @@ def repondre_chat(message: str, contexte: dict[str, Any],
         if m.get("role") in ("user", "assistant") and m.get("content"):
             messages.append({"role": m["role"], "content": m["content"]})
 
-    contenu = f"Contexte de la parcelle :\n{_contexte_en_texte(contexte)}\n\nQuestion : {message}"
+    contenu = f"Contexte (données déjà connues de l'application) :\n{_contexte_en_texte(contexte)}\n\nQuestion : {message}"
     messages.append({"role": "user", "content": contenu})
 
     payload = json.dumps({

@@ -5,11 +5,15 @@ import com.agrotech.agroparcelles.dto.reponse.RecommandationResponse;
 import com.agrotech.agroparcelles.dto.request.ChatRequest;
 import com.agrotech.agroparcelles.entity.ObjectifCulture;
 import com.agrotech.agroparcelles.entity.Parcelle;
+import com.agrotech.agroparcelles.entity.TacheCulturale;
 import com.agrotech.agroparcelles.exception.ResourceNotFoundException;
 import com.agrotech.agroparcelles.exception.SatelliteDataException;
+import com.agrotech.agroparcelles.repository.MesureMeteoRepository;
 import com.agrotech.agroparcelles.repository.MesureSatelliteRepository;
 import com.agrotech.agroparcelles.repository.ObjectifCultureRepository;
 import com.agrotech.agroparcelles.repository.ParcelleRepository;
+import com.agrotech.agroparcelles.repository.SolMesureRepository;
+import com.agrotech.agroparcelles.repository.TacheCulturaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +27,7 @@ import org.springframework.web.client.RestClientException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -30,6 +35,10 @@ import java.util.Map;
  * maladie/ravageur. Relaie vers le microservice Python (sentinel-service), qui appelle le LLM
  * open source auto-hébergé (Ollama) pour le chat. L'analyse de photo n'est pas encore
  * disponible côté Python (en attente du modèle local manioc/cacao).
+ *
+ * Le contexte transmis au LLM (voir {@link #detailsParcelle}) reprend, pour chaque parcelle,
+ * tout ce qui est déjà connu en base (cultures, satellite, météo, sol, recommandations) — aucun
+ * appel externe en direct, donc rien d'inventé et pas de latence ajoutée au chat.
  *
  * Important : le chat n'est pas un diagnostic certain — on reste honnête sur l'incertitude
  * (voir le system prompt côté Python, assistant.py).
@@ -44,7 +53,10 @@ public class AssistantService {
 
     private final ParcelleRepository parcelleRepository;
     private final ObjectifCultureRepository objectifCultureRepository;
+    private final TacheCulturaleRepository tacheCulturaleRepository;
     private final MesureSatelliteRepository mesureSatelliteRepository;
+    private final MesureMeteoRepository mesureMeteoRepository;
+    private final SolMesureRepository solMesureRepository;
     private final RecommandationService recommandationService;
     // Pas de bean ObjectMapper auto-configuré dans ce projet (voir CatalogueCultures) : instance dédiée.
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -118,7 +130,11 @@ public class AssistantService {
         return texte != null ? texte.toString() : "";
     }
 
-    /** Vue d'ensemble de l'exploitation d'un agriculteur : toutes ses parcelles et leurs cultures en cours. */
+    /**
+     * Vue d'ensemble de l'exploitation d'un agriculteur connecté : chacune de ses parcelles avec
+     * le même niveau de détail que le chat sur une parcelle précise (pas besoin d'ouvrir une
+     * fiche parcelle pour que l'assistant connaisse ses cultures, son sol, sa météo, etc.).
+     */
     private Map<String, Object> construireContexteExploitation(Long idUser) {
         List<Parcelle> parcelles = parcelleRepository.findByIdUser(idUser);
 
@@ -126,19 +142,7 @@ public class AssistantService {
         contexte.put("application", "AgroTech");
         contexte.put("nombreParcelles", parcelles.size());
         contexte.put("superficieTotaleHa", parcelles.stream().mapToDouble(Parcelle::getSuperficie).sum());
-        contexte.put("parcelles", parcelles.stream().map(p -> {
-            Map<String, Object> info = new LinkedHashMap<>();
-            info.put("nom", p.getNomParcelle());
-            info.put("superficieHa", p.getSuperficie());
-            info.put("culturesEnCours", objectifCultureRepository
-                    .findByParcelleIdAndStatutOrderByCreatedAtDesc(p.getId(), ObjectifCulture.STATUT_EN_COURS)
-                    .stream()
-                    .map(ObjectifCulture::getCulture)
-                    .toList());
-            Map<String, Object> satellite = donneesSatellite(p.getId());
-            if (satellite != null) info.put("donneesSatellite", satellite);
-            return info;
-        }).toList());
+        contexte.put("parcelles", parcelles.stream().map(this::detailsParcelle).toList());
 
         if (parcelles.isEmpty()) {
             contexte.put("info", "Cet agriculteur n'a encore enregistré aucune parcelle.");
@@ -149,12 +153,23 @@ public class AssistantService {
     private Map<String, Object> construireContexteParcelle(Long parcelleId) {
         Parcelle parcelle = parcelleRepository.findById(parcelleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Parcelle introuvable : " + parcelleId));
+        return detailsParcelle(parcelle);
+    }
 
-        Map<String, Object> contexte = new LinkedHashMap<>();
-        contexte.put("nomParcelle", parcelle.getNomParcelle());
-        contexte.put("superficieHa", parcelle.getSuperficie());
+    /**
+     * Tout ce qui est déjà connu en base pour une parcelle : cultures en cours (dates, rendement
+     * visé, prochaines tâches du planning), données satellite, météo, sol, et recommandations de
+     * cultures. Aucun appel externe en direct (Earth Engine, SoilGrids...) : seulement ce qui a
+     * déjà été collecté, pour que le chat reste rapide et honnête (pas de donnée inventée).
+     */
+    private Map<String, Object> detailsParcelle(Parcelle parcelle) {
+        Long parcelleId = parcelle.getId();
 
-        List<Map<String, Object>> cultures = objectifCultureRepository
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("nom", parcelle.getNomParcelle());
+        details.put("superficieHa", parcelle.getSuperficie());
+
+        details.put("culturesEnCours", objectifCultureRepository
                 .findByParcelleIdAndStatutOrderByCreatedAtDesc(parcelleId, ObjectifCulture.STATUT_EN_COURS)
                 .stream()
                 .map(o -> {
@@ -162,17 +177,33 @@ public class AssistantService {
                     c.put("culture", o.getCulture());
                     c.put("dateSemisPrevue", o.getDateSemisPrevue());
                     c.put("dateRecolteVisee", o.getDateRecolteVisee());
+                    if (o.getRendementViseTHa() != null) c.put("rendementViseTHa", o.getRendementViseTHa());
+                    if (o.getPartSurfacePct() != null) c.put("partSurfacePct", o.getPartSurfacePct());
+
+                    List<Map<String, Object>> prochaines = tacheCulturaleRepository
+                            .findByObjectifIdOrderByOrdreAsc(o.getId()).stream()
+                            .filter(t -> TacheCulturale.STATUT_A_FAIRE.equals(t.getStatut()))
+                            .limit(2)
+                            .map(t -> (Map<String, Object>) new LinkedHashMap<String, Object>(
+                                    Map.of("tache", t.getLibelle(), "datePrevue", t.getDatePrevue())))
+                            .toList();
+                    if (!prochaines.isEmpty()) c.put("prochainesTaches", prochaines);
                     return c;
                 })
-                .toList();
-        contexte.put("culturesEnCours", cultures);
+                .toList());
 
         Map<String, Object> satellite = donneesSatellite(parcelleId);
-        if (satellite != null) contexte.put("donneesSatellite", satellite);
+        if (satellite != null) details.put("donneesSatellite", satellite);
+
+        Map<String, Object> meteo = derniereMeteo(parcelleId);
+        if (meteo != null) details.put("meteo", meteo);
+
+        Map<String, Object> sol = donneesSol(parcelle);
+        if (sol != null) details.put("sol", sol);
 
         try {
             RecommandationResponse reco = recommandationService.recommander(parcelle, 3);
-            contexte.put("culturesRecommandees", reco.getRecommandations().stream()
+            details.put("culturesRecommandees", reco.getRecommandations().stream()
                     .map(r -> Map.of("culture", r.culture(), "niveau", r.niveau()))
                     .toList());
         } catch (RuntimeException e) {
@@ -180,7 +211,7 @@ public class AssistantService {
                     parcelleId, e.getMessage());
         }
 
-        return contexte;
+        return details;
     }
 
     /**
@@ -198,6 +229,43 @@ public class AssistantService {
                     info.put("radarVvDb", m.getVvDb());
                     info.put("radarVhDb", m.getVhDb());
                     info.put("rvi", m.getRvi());
+                    return info;
+                })
+                .orElse(null);
+    }
+
+    /** Dernière mesure météo (NASA POWER) déjà stockée en base. null si rien n'a encore été collecté. */
+    private Map<String, Object> derniereMeteo(Long parcelleId) {
+        return mesureMeteoRepository.findFirstByParcelleIdOrderByDateMesureDesc(parcelleId)
+                .map(m -> {
+                    Map<String, Object> info = new LinkedHashMap<>();
+                    info.put("dateMesure", m.getDateMesure());
+                    info.put("temperatureC", m.getTemperature());
+                    info.put("precipitationsMmJ", m.getPrecipitations());
+                    info.put("humiditeRelativePct", m.getHumiditeRelative());
+                    info.put("vitesseVentMs", m.getVitesseVent());
+                    return info;
+                })
+                .orElse(null);
+    }
+
+    /**
+     * Composition du sol (SoilGrids), lue en base si déjà récupérée pour cette position (voir
+     * {@link SoilService}) — jamais d'appel direct à SoilGrids ici (trop lent pour un chat).
+     * null si le sol n'a encore jamais été consulté pour cette parcelle.
+     */
+    private Map<String, Object> donneesSol(Parcelle parcelle) {
+        String clePosition = String.format(Locale.ROOT, "%.3f,%.3f", parcelle.getCentroideLat(), parcelle.getCentroideLon());
+        return solMesureRepository.findByClePosition(clePosition)
+                .map(s -> {
+                    Map<String, Object> info = new LinkedHashMap<>();
+                    info.put("ph", s.getPh());
+                    info.put("azoteGKg", s.getAzote());
+                    info.put("carboneOrganiqueGKg", s.getCarbone());
+                    info.put("cec", s.getCec());
+                    info.put("argilePct", s.getArgile());
+                    info.put("sablePct", s.getSable());
+                    info.put("limonPct", s.getLimon());
                     return info;
                 })
                 .orElse(null);

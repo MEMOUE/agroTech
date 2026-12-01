@@ -15,6 +15,9 @@ public interface MesureMeteoRepository extends JpaRepository<MesureMeteo, Long> 
 
     List<MesureMeteo> findByParcelleIdAndDateMesureBetweenOrderByDateMesure(Long parcelleId, LocalDate debut, LocalDate fin);
 
+    /** Dernière mesure météo connue (la plus récente), déjà stockée en base. */
+    Optional<MesureMeteo> findFirstByParcelleIdOrderByDateMesureDesc(Long parcelleId);
+
     @Query("select max(m.dateMesure) from MesureMeteo m where m.parcelleId = :parcelleId")
     Optional<LocalDate> findDerniereDate(@Param("parcelleId") Long parcelleId);
 
