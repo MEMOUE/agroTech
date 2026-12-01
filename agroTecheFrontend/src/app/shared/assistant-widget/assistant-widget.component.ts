@@ -123,13 +123,38 @@ export class AssistantWidgetComponent {
       const texte = e.results[0][0].transcript as string;
       this.saisie.set(this.saisie() ? `${this.saisie()} ${texte}` : texte);
     };
-    this.recognition.onerror = () => this.enregistrement.set(false);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    this.recognition.onerror = (e: any) => {
+      this.enregistrement.set(false);
+      this.erreur.set(this.messageErreurVocale(e?.error));
+    };
     this.recognition.onend = () => {
       this.enregistrement.set(false);
       if (this.saisie().trim()) this.envoyer(true);
     };
-    this.recognition.start();
-    this.enregistrement.set(true);
+    try {
+      this.recognition.start();
+      this.enregistrement.set(true);
+    } catch {
+      this.erreur.set("Impossible de démarrer le micro. Réessayez.");
+    }
+  }
+
+  /** Message clair pour chaque cause d'échec de la dictée (sinon rien ne s'affichait). */
+  private messageErreurVocale(code?: string): string {
+    switch (code) {
+      case 'not-allowed':
+      case 'permission-denied':
+        return "Micro refusé. Autorisez l'accès au micro pour ce site dans votre navigateur, puis réessayez.";
+      case 'no-speech':
+        return "Aucune parole détectée. Réessayez en parlant juste après avoir appuyé sur le micro.";
+      case 'audio-capture':
+        return "Aucun micro détecté sur cet appareil.";
+      case 'network':
+        return "Dictée vocale indisponible : connexion internet requise pour reconnaître la voix.";
+      default:
+        return "La dictée vocale a échoué. Réessayez, ou écrivez votre question.";
+    }
   }
 
   private arreterVocal(): void {
