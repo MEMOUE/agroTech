@@ -42,10 +42,10 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
                         ).permitAll()
-                        // Chat général (sans parcelle) et synthèse vocale : échanges basiques accessibles
-                        // depuis la page d'accueil publique, sans compte. Les autres endpoints assistant
-                        // (parcelle, photo) restent protégés.
-                        .requestMatchers("/api/assistant/chat", "/api/assistant/tts").permitAll()
+                        // Chat général, synthèse vocale et reconnaissance vocale (sans parcelle) : échanges
+                        // basiques accessibles depuis la page d'accueil publique, sans compte. Les autres
+                        // endpoints assistant (parcelle, photo) restent protégés.
+                        .requestMatchers("/api/assistant/chat", "/api/assistant/tts", "/api/assistant/stt").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();

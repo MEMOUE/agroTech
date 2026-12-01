@@ -40,4 +40,14 @@ export class AssistantService {
   texteEnVoix(texte: string): Observable<Blob> {
     return this.http.post(`${API}/assistant/tts`, { texte }, { responseType: 'blob' });
   }
+
+  /**
+   * Reconnaissance vocale open source auto-hébergée (faster-whisper, aucune clé API, aucun
+   * service cloud) : transcrit un enregistrement audio en texte.
+   */
+  audioEnTexte(audio: Blob): Observable<{ texte: string }> {
+    const form = new FormData();
+    form.append('audio', audio, 'voix.webm');
+    return this.http.post<{ texte: string }>(`${API}/assistant/stt`, form);
+  }
 }

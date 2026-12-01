@@ -131,6 +131,31 @@ public class AssistantService {
         }
     }
 
+    /**
+     * Transcrit un audio en texte : reconnaissance vocale faster-whisper, open source
+     * auto-hébergée (aucune clé API, aucun service cloud), exécutée par sentinel-service.
+     * Utilisé quand l'agriculteur pose sa question au micro.
+     */
+    public String transcrireAudio(String audioB64) {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> reponse = restClient.post()
+                    .uri(sentinelServiceUrl + "/assistant/stt")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("audio_b64", audioB64))
+                    .retrieve()
+                    .body(Map.class);
+            if (reponse == null) {
+                throw new SatelliteDataException("Réponse vide depuis l'assistant IA");
+            }
+            Object texte = reponse.get("texte");
+            return texte != null ? texte.toString() : "";
+        } catch (RestClientException e) {
+            log.error("Erreur reconnaissance vocale ({}/assistant/stt): {}", sentinelServiceUrl, e.getMessage());
+            throw new SatelliteDataException("Reconnaissance vocale indisponible : " + e.getMessage());
+        }
+    }
+
     private PestPhotoAnalysisResponse analyserPhotoAvecContexte(String imageB64, String mimeType,
                                                                   Map<String, Object> contexte) {
         Map<String, Object> payload = new LinkedHashMap<>();

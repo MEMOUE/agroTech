@@ -19,8 +19,12 @@ Assistant IA : /assistant/chat utilise un LLM open source auto-hébergé (Ollama
 OLLAMA_MODELE_CHAT). /assistant/pest-photo n'est pas encore disponible (en attente du modèle local
 manioc/cacao, voir modele-maladies/) : aucune API payante n'est utilisée dans ce projet.
 /assistant/tts lit un texte à voix haute via Piper, moteur TTS open source auto-hébergé (voir voix.py).
+/assistant/stt transcrit un audio en texte via faster-whisper, moteur STT open source
+auto-hébergé (voir voix_stt.py) — contrairement à la reconnaissance vocale du navigateur,
+ne dépend d'aucun service cloud (Google) ni d'une connexion internet fiable.
 Voir assistant.py.
 """
+import base64
 import math
 import os
 from datetime import date, timedelta
@@ -73,6 +77,10 @@ class PestPhotoRequest(BaseModel):
 
 class TtsRequest(BaseModel):
     texte: str
+
+
+class SttRequest(BaseModel):
+    audio_b64: str = Field(..., description="Audio encodé en base64 (webm/ogg/wav...)")
 
 
 # ---------------------------------------------------------------------------
@@ -585,3 +593,17 @@ def assistant_tts(req: TtsRequest) -> Response:
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Erreur synthèse vocale : {e}")
     return Response(content=audio, media_type="audio/wav")
+
+
+@app.post("/assistant/stt")
+def assistant_stt(req: SttRequest) -> dict[str, str]:
+    import voix_stt
+
+    try:
+        audio = base64.b64decode(req.audio_b64)
+        texte = voix_stt.transcrire_audio(audio)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Erreur reconnaissance vocale : {e}")
+    return {"texte": texte}

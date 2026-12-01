@@ -38,7 +38,7 @@
               </div>
             </div>
           }
-          @if (envoiEnCours() || photoEnCours()) {
+          @if (envoiEnCours() || photoEnCours() || transcriptionEnCours()) {
             <div class="flex">
               <div class="bg-white border border-gray-200 rounded-2xl px-3 py-2 flex items-center gap-2">
                 <svg viewBox="0 0 64 64" class="w-7 h-7 robot-reflexion">
@@ -54,7 +54,7 @@
                   <span class="point-rebond" style="animation-delay: 150ms"></span>
                   <span class="point-rebond" style="animation-delay: 300ms"></span>
                 </span>
-                <span class="text-sm text-gray-400">{{ photoEnCours() ? 'Analyse de la photo…' : 'Je réfléchis…' }}</span>
+                <span class="text-sm text-gray-400">{{ photoEnCours() ? 'Analyse de la photo…' : transcriptionEnCours() ? 'Je vous écoute…' : 'Je réfléchis…' }}</span>
               </div>
             </div>
           }

@@ -5,3 +5,6 @@ earthengine-api>=1.1,<2
 lightgbm>=4.5,<5
 numpy>=1.26
 piper-tts>=1.2,<2
+faster-whisper>=1.2,<2
+# av>=14 a change la signature de av.open() utilisee par faster-whisper (decode_audio) : pin necessaire.
+av<14

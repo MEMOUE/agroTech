@@ -25,12 +25,16 @@ export class AssistantWidgetComponent {
   protected envoiEnCours = signal(false);
   protected photoEnCours = signal(false);
   protected enregistrement = signal(false);
+  protected transcriptionEnCours = signal(false);
   protected erreur = signal<string | null>(null);
 
   @ViewChild('fichierPhoto') private fichierPhotoRef?: ElementRef<HTMLInputElement>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private recognition: any = null;
   private audioEnCours?: HTMLAudioElement;
+  private flux?: MediaStream;
+  private enregistreur?: MediaRecorder;
+  private morceauxAudio: Blob[] = [];
+  private contexteAudio?: AudioContext;
+  private annulerProchainEnvoi = false;
 
   constructor() {
     // Profil (et son id) nécessaire pour que le chat général connaisse les parcelles de
@@ -61,6 +65,7 @@ export class AssistantWidgetComponent {
 
   protected fermer(): void {
     this.vue.set('ferme');
+    this.annulerProchainEnvoi = true;
     this.arreterVocal();
     this.arreterLecture();
   }
@@ -98,68 +103,119 @@ export class AssistantWidgetComponent {
   }
 
   /**
-   * Dictée vocale (reconnaissance du navigateur). Dès que l'agriculteur arrête de parler, la
-   * question part automatiquement et la réponse est lue à voix haute : un utilisateur qui ne
-   * sait pas lire ou écrire peut ainsi échanger avec l'assistant uniquement à la voix.
+   * Dictée vocale : enregistre le micro (MediaRecorder) et l'envoie à la reconnaissance vocale
+   * auto-hébergée (faster-whisper, aucune clé API, aucun service cloud — contrairement à l'API
+   * de dictée du navigateur, qui dépend des serveurs de Google et nécessite internet).
+   * Dès que l'agriculteur arrête de parler (silence détecté), la question part automatiquement
+   * et la réponse est lue à voix haute : un utilisateur qui ne sait pas lire ou écrire peut ainsi
+   * échanger avec l'assistant uniquement à la voix.
    */
-  protected basculerVocal(): void {
+  protected async basculerVocal(): Promise<void> {
     if (this.enregistrement()) {
       this.arreterVocal();
       return;
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const SR: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       this.erreur.set("La dictée vocale n'est pas disponible sur ce navigateur.");
       return;
     }
     this.erreur.set(null);
-    this.recognition = new SR();
-    this.recognition.lang = 'fr-FR';
-    this.recognition.interimResults = false;
-    this.recognition.maxAlternatives = 1;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.recognition.onresult = (e: any) => {
-      const texte = e.results[0][0].transcript as string;
-      this.saisie.set(this.saisie() ? `${this.saisie()} ${texte}` : texte);
-    };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.recognition.onerror = (e: any) => {
-      this.enregistrement.set(false);
-      this.erreur.set(this.messageErreurVocale(e?.error));
-    };
-    this.recognition.onend = () => {
-      this.enregistrement.set(false);
-      if (this.saisie().trim()) this.envoyer(true);
-    };
     try {
-      this.recognition.start();
-      this.enregistrement.set(true);
-    } catch {
-      this.erreur.set("Impossible de démarrer le micro. Réessayez.");
+      this.flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      this.erreur.set(this.messageErreurMicro((e as DOMException)?.name));
+      return;
     }
+    this.demarrerEnregistrement(this.flux);
   }
 
-  /** Message clair pour chaque cause d'échec de la dictée (sinon rien ne s'affichait). */
-  private messageErreurVocale(code?: string): string {
-    switch (code) {
-      case 'not-allowed':
-      case 'permission-denied':
-        return "Micro refusé. Autorisez l'accès au micro pour ce site dans votre navigateur, puis réessayez.";
-      case 'no-speech':
-        return "Aucune parole détectée. Réessayez en parlant juste après avoir appuyé sur le micro.";
-      case 'audio-capture':
-        return "Aucun micro détecté sur cet appareil.";
-      case 'network':
-        return "Dictée vocale indisponible : connexion internet requise pour reconnaître la voix.";
-      default:
-        return "La dictée vocale a échoué. Réessayez, ou écrivez votre question.";
-    }
+  private demarrerEnregistrement(flux: MediaStream): void {
+    this.morceauxAudio = [];
+    this.annulerProchainEnvoi = false;
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+      .find(t => MediaRecorder.isTypeSupported(t));
+    this.enregistreur = type ? new MediaRecorder(flux, { mimeType: type }) : new MediaRecorder(flux);
+    this.enregistreur.ondataavailable = (e) => { if (e.data.size > 0) this.morceauxAudio.push(e.data); };
+    this.enregistreur.onstop = () => this.surEnregistrementTermine();
+    this.enregistreur.start();
+    this.enregistrement.set(true);
+    this.surveillerSilence(flux);
+  }
+
+  /** Arrête automatiquement l'enregistrement ~1,2 s après la fin de la parole détectée. */
+  private surveillerSilence(flux: MediaStream): void {
+    this.contexteAudio = new AudioContext();
+    const source = this.contexteAudio.createMediaStreamSource(flux);
+    const analyseur = this.contexteAudio.createAnalyser();
+    analyseur.fftSize = 512;
+    source.connect(analyseur);
+    const donnees = new Uint8Array(analyseur.frequencyBinCount);
+
+    const SEUIL = 12;
+    const SILENCE_MS = 1200;
+    let aParle = false;
+    let dernierSonMs = Date.now();
+
+    const boucle = () => {
+      if (!this.enregistrement()) return;
+      analyseur.getByteTimeDomainData(donnees);
+      let somme = 0;
+      for (const v of donnees) somme += Math.abs(v - 128);
+      const niveau = somme / donnees.length;
+      if (niveau > SEUIL) { aParle = true; dernierSonMs = Date.now(); }
+      if (aParle && Date.now() - dernierSonMs > SILENCE_MS) {
+        this.arreterVocal();
+        return;
+      }
+      requestAnimationFrame(boucle);
+    };
+    requestAnimationFrame(boucle);
   }
 
   private arreterVocal(): void {
-    this.recognition?.stop();
     this.enregistrement.set(false);
+    this.enregistreur?.stop();
+    this.flux?.getTracks().forEach(t => t.stop());
+    this.contexteAudio?.close();
+    this.contexteAudio = undefined;
+  }
+
+  private surEnregistrementTermine(): void {
+    const annule = this.annulerProchainEnvoi;
+    this.annulerProchainEnvoi = false;
+    if (annule || this.morceauxAudio.length === 0) return;
+
+    const audio = new Blob(this.morceauxAudio, { type: this.enregistreur?.mimeType || 'audio/webm' });
+    this.transcriptionEnCours.set(true);
+    this.assistantService.audioEnTexte(audio).subscribe({
+      next: ({ texte }) => {
+        this.transcriptionEnCours.set(false);
+        if (!texte?.trim()) {
+          this.erreur.set("Je n'ai pas compris, réessayez en parlant plus près du micro.");
+          return;
+        }
+        this.saisie.set(texte.trim());
+        this.envoyer(true);
+      },
+      error: () => {
+        this.transcriptionEnCours.set(false);
+        this.erreur.set("Reconnaissance vocale indisponible pour le moment. Réessayez, ou écrivez votre question.");
+      },
+    });
+  }
+
+  /** Message clair pour chaque cause d'échec d'accès au micro (sinon rien ne s'affichait). */
+  private messageErreurMicro(nom?: string): string {
+    switch (nom) {
+      case 'NotAllowedError':
+      case 'PermissionDeniedError':
+        return "Micro refusé. Autorisez l'accès au micro pour ce site dans votre navigateur, puis réessayez.";
+      case 'NotFoundError':
+      case 'DevicesNotFoundError':
+        return "Aucun micro détecté sur cet appareil.";
+      default:
+        return "Impossible d'accéder au micro. Réessayez.";
+    }
   }
 
   /**

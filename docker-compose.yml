@@ -55,9 +55,12 @@ services:
       OLLAMA_MODELE_CHAT: ${OLLAMA_MODELE_CHAT:-llama3.2}
       PIPER_MODELE_VOIX: ${PIPER_MODELE_VOIX:-fr_FR-siwis-medium}
       PIPER_DATA_DIR: /data/piper-voix
+      WHISPER_MODELE: ${WHISPER_MODELE:-small}
+      WHISPER_DATA_DIR: /data/whisper
     volumes:
       - ./Agro-Parcelles/sentinel-service/secrets:/secrets:ro
       - piper_voix:/data/piper-voix
+      - whisper_data:/data/whisper
     depends_on:
       ollama:
         condition: service_started
@@ -100,3 +103,4 @@ volumes:
   pgdata:
   ollama_data:
   piper_voix:
+  whisper_data:

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Base64;
+import java.util.Map;
 import java.util.Set;
 
 @RestController
@@ -30,6 +31,7 @@ public class AssistantController {
 
     private static final long TAILLE_MAX_PHOTO_OCTETS = 8L * 1024 * 1024;
     private static final Set<String> TYPES_IMAGE_ACCEPTES = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final long TAILLE_MAX_AUDIO_OCTETS = 10L * 1024 * 1024;
 
     private final AssistantService assistantService;
 
@@ -97,6 +99,31 @@ public class AssistantController {
     public ResponseEntity<byte[]> tts(@Valid @RequestBody TtsRequest request) {
         byte[] audio = assistantService.syntheserVoix(request.getTexte());
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/wav")).body(audio);
+    }
+
+    @Operation(summary = "Transcrire un audio en texte (reconnaissance vocale)",
+               description = "Reconnaissance vocale open source auto-hébergée (faster-whisper, aucune clé API, " +
+                             "aucun service cloud) : utilisée pour poser une question au micro.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Texte transcrit"),
+        @ApiResponse(responseCode = "400", description = "Fichier audio manquant ou trop volumineux", content = @Content),
+        @ApiResponse(responseCode = "503", description = "Reconnaissance vocale indisponible", content = @Content)
+    })
+    @PostMapping(value = "/api/assistant/stt", consumes = "multipart/form-data")
+    public ResponseEntity<Map<String, String>> stt(@RequestParam("audio") MultipartFile audio) {
+        if (audio.isEmpty()) {
+            throw new IllegalArgumentException("Aucun audio reçu.");
+        }
+        if (audio.getSize() > TAILLE_MAX_AUDIO_OCTETS) {
+            throw new IllegalArgumentException("Audio trop volumineux (10 Mo maximum).");
+        }
+        String audioB64;
+        try {
+            audioB64 = Base64.getEncoder().encodeToString(audio.getBytes());
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("Audio illisible : " + e.getMessage());
+        }
+        return ResponseEntity.ok(Map.of("texte", assistantService.transcrireAudio(audioB64)));
     }
 
     private String decoderPhoto(MultipartFile photo) {
