@@ -67,6 +67,7 @@ export class AssistantWidgetComponent {
     this.vue.set('ferme');
     this.annulerProchainEnvoi = true;
     this.arreterVocal();
+    this.relacherMicro();
     this.arreterLecture();
   }
 
@@ -120,13 +121,19 @@ export class AssistantWidgetComponent {
       return;
     }
     this.erreur.set(null);
-    try {
-      this.flux = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (e) {
-      this.erreur.set(this.messageErreurMicro((e as DOMException)?.name));
-      return;
+    // Le micro reste ouvert entre deux dictées (voir arreterVocal) : on ne redemande
+    // l'accès au système que la toute première fois, pour éviter le délai d'ouverture
+    // du périphérique à chaque question.
+    const dejaOuvert = this.flux?.getTracks().some(t => t.readyState === 'live');
+    if (!dejaOuvert) {
+      try {
+        this.flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e) {
+        this.erreur.set(this.messageErreurMicro((e as DOMException)?.name));
+        return;
+      }
     }
-    this.demarrerEnregistrement(this.flux);
+    this.demarrerEnregistrement(this.flux!);
   }
 
   private demarrerEnregistrement(flux: MediaStream): void {
@@ -142,28 +149,61 @@ export class AssistantWidgetComponent {
     this.surveillerSilence(flux);
   }
 
-  /** Arrête automatiquement l'enregistrement ~1,2 s après la fin de la parole détectée. */
+  /**
+   * Arrête automatiquement l'enregistrement après un silence. Le seuil n'est pas fixe : un
+   * micro peu sensible ou une pièce bruyante rendait l'ancien seuil fixe (12) soit jamais
+   * atteint (on attendait indéfiniment, sans jamais s'arrêter), soit atteint par le bruit de
+   * fond seul (on s'arrêtait avant que la personne ait parlé). On mesure donc d'abord le bruit
+   * ambiant pendant ~350 ms, puis on détecte la voix par rapport à ce niveau de référence.
+   */
   private surveillerSilence(flux: MediaStream): void {
     this.contexteAudio = new AudioContext();
     const source = this.contexteAudio.createMediaStreamSource(flux);
     const analyseur = this.contexteAudio.createAnalyser();
     analyseur.fftSize = 512;
+    analyseur.smoothingTimeConstant = 0.2; // réaction rapide (défaut 0.8 = détection trop lente)
     source.connect(analyseur);
     const donnees = new Uint8Array(analyseur.frequencyBinCount);
 
-    const SEUIL = 12;
-    const SILENCE_MS = 1200;
+    const MARGE_AU_DESSUS_DU_BRUIT = 10;
+    const CALIBRATION_MS = 350;
+    const SILENCE_MS = 900;
+    const DUREE_MIN_MS = 500; // ne pas s'arrêter avant d'avoir vraiment pu parler
+    const DUREE_MAX_MS = 20000; // filet de sécurité si le seuil n'est jamais atteint
+
+    const debut = Date.now();
+    let sommeBruit = 0;
+    let nbEchantillonsBruit = 0;
+    let seuil: number | null = null;
     let aParle = false;
     let dernierSonMs = Date.now();
 
+    const niveauRms = (): number => {
+      analyseur.getByteTimeDomainData(donnees);
+      let sommeCarres = 0;
+      for (const v of donnees) sommeCarres += (v - 128) * (v - 128);
+      return Math.sqrt(sommeCarres / donnees.length);
+    };
+
     const boucle = () => {
       if (!this.enregistrement()) return;
-      analyseur.getByteTimeDomainData(donnees);
-      let somme = 0;
-      for (const v of donnees) somme += Math.abs(v - 128);
-      const niveau = somme / donnees.length;
-      if (niveau > SEUIL) { aParle = true; dernierSonMs = Date.now(); }
-      if (aParle && Date.now() - dernierSonMs > SILENCE_MS) {
+      const ecoule = Date.now() - debut;
+      const niveau = niveauRms();
+
+      if (seuil === null) {
+        sommeBruit += niveau;
+        nbEchantillonsBruit++;
+        if (ecoule >= CALIBRATION_MS) {
+          seuil = sommeBruit / nbEchantillonsBruit + MARGE_AU_DESSUS_DU_BRUIT;
+          dernierSonMs = Date.now();
+        }
+        requestAnimationFrame(boucle);
+        return;
+      }
+
+      if (niveau > seuil) { aParle = true; dernierSonMs = Date.now(); }
+      if (ecoule > DUREE_MAX_MS) { this.arreterVocal(); return; }
+      if (aParle && ecoule > DUREE_MIN_MS && Date.now() - dernierSonMs > SILENCE_MS) {
         this.arreterVocal();
         return;
       }
@@ -172,12 +212,21 @@ export class AssistantWidgetComponent {
     requestAnimationFrame(boucle);
   }
 
+  /**
+   * N'arrête que l'enregistreur et l'analyse de silence : le flux micro (getUserMedia) reste
+   * ouvert pour que la prochaine dictée démarre instantanément (voir basculerVocal). Il n'est
+   * vraiment coupé qu'à la fermeture du widget (fermer -> relacherMicro).
+   */
   private arreterVocal(): void {
     this.enregistrement.set(false);
     this.enregistreur?.stop();
-    this.flux?.getTracks().forEach(t => t.stop());
     this.contexteAudio?.close();
     this.contexteAudio = undefined;
+  }
+
+  private relacherMicro(): void {
+    this.flux?.getTracks().forEach(t => t.stop());
+    this.flux = undefined;
   }
 
   private surEnregistrementTermine(): void {
