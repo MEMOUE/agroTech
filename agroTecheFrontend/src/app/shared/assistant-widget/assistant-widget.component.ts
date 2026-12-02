@@ -25,6 +25,7 @@ export class AssistantWidgetComponent {
   protected envoiEnCours = signal(false);
   protected photoEnCours = signal(false);
   protected enregistrement = signal(false);
+  protected pretAParler = signal(false);
   protected transcriptionEnCours = signal(false);
   protected erreur = signal<string | null>(null);
 
@@ -127,7 +128,11 @@ export class AssistantWidgetComponent {
     const dejaOuvert = this.flux?.getTracks().some(t => t.readyState === 'live');
     if (!dejaOuvert) {
       try {
-        this.flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+        // noiseSuppression peut couper une voix faible en la prenant pour du bruit ;
+        // autoGainControl compense un micro peu sensible en amplifiant le niveau capté.
+        this.flux = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
+        });
       } catch (e) {
         this.erreur.set(this.messageErreurMicro((e as DOMException)?.name));
         return;
@@ -146,6 +151,7 @@ export class AssistantWidgetComponent {
     this.enregistreur.onstop = () => this.surEnregistrementTermine();
     this.enregistreur.start();
     this.enregistrement.set(true);
+    this.pretAParler.set(false);
     this.surveillerSilence(flux);
   }
 
@@ -153,8 +159,13 @@ export class AssistantWidgetComponent {
    * Arrête automatiquement l'enregistrement après un silence. Le seuil n'est pas fixe : un
    * micro peu sensible ou une pièce bruyante rendait l'ancien seuil fixe (12) soit jamais
    * atteint (on attendait indéfiniment, sans jamais s'arrêter), soit atteint par le bruit de
-   * fond seul (on s'arrêtait avant que la personne ait parlé). On mesure donc d'abord le bruit
-   * ambiant pendant ~350 ms, puis on détecte la voix par rapport à ce niveau de référence.
+   * fond seul (on s'arrêtait avant que la personne ait parlé).
+   *
+   * On mesure donc le niveau ambiant pendant ~500 ms. Si la personne commence à parler dès le
+   * clic (avant d'avoir vu/compris le signal "je vous écoute"), une moyenne serait faussée par
+   * sa propre voix et rendrait le seuil trop haut pour jamais redétecter un silence ensuite —
+   * on garde donc le niveau le PLUS BAS observé (un souffle, une pause entre deux mots), qui
+   * reste une estimation fiable du bruit de fond même si la calibration chevauche la parole.
    */
   private surveillerSilence(flux: MediaStream): void {
     this.contexteAudio = new AudioContext();
@@ -165,15 +176,15 @@ export class AssistantWidgetComponent {
     source.connect(analyseur);
     const donnees = new Uint8Array(analyseur.frequencyBinCount);
 
-    const MARGE_AU_DESSUS_DU_BRUIT = 10;
-    const CALIBRATION_MS = 350;
+    const MARGE_AU_DESSUS_DU_BRUIT = 8;
+    const SEUIL_MAX = 40; // si le bruit ambiant capté est anormalement élevé, on plafonne
+    const CALIBRATION_MS = 500;
     const SILENCE_MS = 900;
     const DUREE_MIN_MS = 500; // ne pas s'arrêter avant d'avoir vraiment pu parler
     const DUREE_MAX_MS = 20000; // filet de sécurité si le seuil n'est jamais atteint
 
     const debut = Date.now();
-    let sommeBruit = 0;
-    let nbEchantillonsBruit = 0;
+    let bruitMinObserve = Infinity;
     let seuil: number | null = null;
     let aParle = false;
     let dernierSonMs = Date.now();
@@ -191,11 +202,12 @@ export class AssistantWidgetComponent {
       const niveau = niveauRms();
 
       if (seuil === null) {
-        sommeBruit += niveau;
-        nbEchantillonsBruit++;
+        if (niveau < bruitMinObserve) bruitMinObserve = niveau;
         if (ecoule >= CALIBRATION_MS) {
-          seuil = sommeBruit / nbEchantillonsBruit + MARGE_AU_DESSUS_DU_BRUIT;
+          const base = bruitMinObserve === Infinity ? 0 : bruitMinObserve;
+          seuil = Math.min(base + MARGE_AU_DESSUS_DU_BRUIT, SEUIL_MAX);
           dernierSonMs = Date.now();
+          this.pretAParler.set(true);
         }
         requestAnimationFrame(boucle);
         return;
@@ -219,6 +231,7 @@ export class AssistantWidgetComponent {
    */
   private arreterVocal(): void {
     this.enregistrement.set(false);
+    this.pretAParler.set(false);
     this.enregistreur?.stop();
     this.contexteAudio?.close();
     this.contexteAudio = undefined;
