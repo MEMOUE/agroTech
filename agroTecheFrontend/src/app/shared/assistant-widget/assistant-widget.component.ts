@@ -25,6 +25,7 @@ export class AssistantWidgetComponent {
   protected envoiEnCours = signal(false);
   protected photoEnCours = signal(false);
   protected enregistrement = signal(false);
+  protected demandeMicroEnCours = signal(false);
   protected pretAParler = signal(false);
   protected transcriptionEnCours = signal(false);
   protected erreur = signal<string | null>(null);
@@ -117,6 +118,11 @@ export class AssistantWidgetComponent {
       this.arreterVocal();
       return;
     }
+    // Tant que le navigateur affiche sa propre fenêtre d'autorisation du micro, notre signal
+    // "enregistrement" reste à false (rien n'a encore démarré) : sans ce garde-fou, un clic
+    // supplémentaire pendant cette attente relançait une 2e demande en parallèle, ce qui
+    // donnait l'impression qu'il fallait cliquer deux fois pour que l'écoute démarre vraiment.
+    if (this.demandeMicroEnCours()) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       this.erreur.set("La dictée vocale n'est pas disponible sur ce navigateur.");
       return;
@@ -127,6 +133,7 @@ export class AssistantWidgetComponent {
     // du périphérique à chaque question.
     const dejaOuvert = this.flux?.getTracks().some(t => t.readyState === 'live');
     if (!dejaOuvert) {
+      this.demandeMicroEnCours.set(true);
       try {
         // noiseSuppression peut couper une voix faible en la prenant pour du bruit ;
         // autoGainControl compense un micro peu sensible en amplifiant le niveau capté.
@@ -136,6 +143,8 @@ export class AssistantWidgetComponent {
       } catch (e) {
         this.erreur.set(this.messageErreurMicro((e as DOMException)?.name));
         return;
+      } finally {
+        this.demandeMicroEnCours.set(false);
       }
     }
     this.demarrerEnregistrement(this.flux!);
