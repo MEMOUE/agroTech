@@ -101,20 +101,6 @@
   margin-top: -12px;
 }
 
-/* légende des satellites */
-.sat-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 12px;
-  color: #d1fae5;
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.15);
-}
-.sat-chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-
 /* signal pulse */
 .signal-pulse {
   position: absolute;

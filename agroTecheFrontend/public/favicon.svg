@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Logo AgroDecision : même dessin que app-logo (dégradé vert + feuille) -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+    <clipPath id="feuille">
+      <path d="M4 20c0-8 4-15 16-16 1 10-5 16-13 16H4z"/>
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#g)"/>
+  <g transform="translate(12.8 12.8) scale(1.6)">
+    <path d="M4 20c0-8 4-15 16-16 1 10-5 16-13 16H4z" fill="#fff"/>
+    <path d="M5.5 18.5L18.5 5.5" stroke="#15803d" stroke-width="1" stroke-linecap="round" opacity="0.55" clip-path="url(#feuille)"/>
+  </g>
+</svg>
