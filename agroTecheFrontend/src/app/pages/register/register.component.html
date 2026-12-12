@@ -52,21 +52,62 @@
             }
           </div>
 
-          <!-- Téléphone ou Email -->
+          <!-- Téléphone -->
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1.5" for="contact">
-              Téléphone ou Email
+            <label class="block text-sm font-medium text-gray-700 mb-1.5" for="numero">
+              Numéro de téléphone
             </label>
-            <input id="contact" type="text" formControlName="contact"
-              placeholder="ex: +237 6XX XXX XXX"
-              autocomplete="email"
-              class="w-full px-4 py-3 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition"
-              [class.border-red-400]="form.controls.contact.invalid && form.controls.contact.touched"
-              [class.border-gray-300]="!(form.controls.contact.invalid && form.controls.contact.touched)" />
-            @if (form.controls.contact.errors?.['required'] && form.controls.contact.touched) {
+            <div class="flex gap-2 relative">
+              <input type="hidden" formControlName="indicatif" />
+
+              @if (menuIndicatifOuvert()) {
+                <div class="fixed inset-0 z-10" (click)="menuIndicatifOuvert.set(false)"></div>
+              }
+
+              <div class="relative shrink-0">
+                <button type="button" (click)="basculerMenuIndicatif()"
+                  aria-haspopup="listbox" [attr.aria-expanded]="menuIndicatifOuvert()"
+                  class="flex items-center gap-1.5 px-3 py-3 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition bg-white">
+                  <img [src]="urlDrapeau(paysSelectionne.iso2)" alt="" class="w-5 h-[0.9375rem] rounded-sm object-cover" />
+                  <span>{{ paysSelectionne.indicatif }}</span>
+                  <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                @if (menuIndicatifOuvert()) {
+                  <div class="absolute z-20 mt-1 w-72 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden">
+                    <input type="text" [value]="rechercheIndicatif()"
+                      (input)="rechercheIndicatif.set($any($event.target).value)"
+                      placeholder="Rechercher un pays…" autocomplete="off"
+                      class="w-full px-3 py-2.5 text-sm border-b border-gray-200 focus:outline-none" />
+                    <ul role="listbox" class="max-h-56 overflow-y-auto py-1">
+                      @for (pays of indicatifsFiltres; track pays.iso2) {
+                        <li role="option" (click)="choisirIndicatif(pays)"
+                          class="flex items-center gap-2 px-3 py-2 text-sm hover:bg-green-50 cursor-pointer">
+                          <img [src]="urlDrapeau(pays.iso2)" alt="" class="w-5 h-[0.9375rem] rounded-sm object-cover shrink-0" />
+                          <span class="flex-1">{{ pays.nom }}</span>
+                          <span class="text-gray-400">{{ pays.indicatif }}</span>
+                        </li>
+                      } @empty {
+                        <li class="px-3 py-2 text-sm text-gray-400">Aucun pays trouvé.</li>
+                      }
+                    </ul>
+                  </div>
+                }
+              </div>
+
+              <input id="numero" type="tel" formControlName="numero"
+                placeholder="ex: 0612345678"
+                autocomplete="tel-national"
+                class="w-full px-4 py-3 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition"
+                [class.border-red-400]="form.controls.numero.invalid && form.controls.numero.touched"
+                [class.border-gray-300]="!(form.controls.numero.invalid && form.controls.numero.touched)" />
+            </div>
+            @if (form.controls.numero.errors?.['required'] && form.controls.numero.touched) {
               <p class="mt-1 text-xs text-red-500">Ce champ est requis.</p>
-            } @else if (form.controls.contact.errors?.['phoneOrEmail'] && form.controls.contact.touched) {
-              <p class="mt-1 text-xs text-red-500">Entrez un numéro de téléphone ou une adresse email valide.</p>
+            } @else if (form.controls.numero.errors?.['pattern'] && form.controls.numero.touched) {
+              <p class="mt-1 text-xs text-red-500">Entrez un numéro valide (chiffres uniquement, sans l'indicatif).</p>
             }
           </div>
 
