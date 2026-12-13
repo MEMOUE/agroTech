@@ -67,7 +67,9 @@ public class AssistantService {
     private static RestClient createRestClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(8));
-        factory.setReadTimeout(Duration.ofSeconds(60));
+        // Doit rester au-dessus d'OLLAMA_TIMEOUT_S (assistant.py, 120 s) : sur CPU, l'inférence
+        // dépasse souvent 60 s, surtout quand Ollama doit recharger le modèle après une pause.
+        factory.setReadTimeout(Duration.ofSeconds(150));
         return RestClient.builder().requestFactory(factory).build();
     }
 
