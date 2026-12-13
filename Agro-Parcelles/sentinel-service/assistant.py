@@ -1,7 +1,7 @@
 """
 Assistant IA (chat + analyse de photo) — Agro-Parcelles.
 
-  - Chat (répondre_chat) : LLM open source auto-hébergé via Ollama (ex. Llama 3.2), gratuit,
+  - Chat (répondre_chat) : LLM open source auto-hébergé via Ollama (ex. Qwen2.5), gratuit,
     sans clé API. Voir OLLAMA_URL / OLLAMA_MODELE_CHAT ci-dessous.
   - Analyse de photo (analyser_photo) : pas encore disponible. Aucune API payante (Claude/Anthropic)
     n'est utilisée dans ce projet ; en attente du modèle local manioc/cacao entraîné sur mesure
@@ -22,7 +22,7 @@ from typing import Any, Optional
 
 # LLM de chat, auto-hébergé via Ollama (gratuit, pas de clé API).
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODELE_CHAT = os.environ.get("OLLAMA_MODELE_CHAT", "llama3.2")
+OLLAMA_MODELE_CHAT = os.environ.get("OLLAMA_MODELE_CHAT", "qwen2.5:3b")
 OLLAMA_TIMEOUT_S = 120  # inférence CPU : nettement plus lente qu'une API cloud
 
 SYSTEM_PROMPT_CHAT = """Tu es l'assistant agronomique d'AgroDecision, une application destinée aux petits \
