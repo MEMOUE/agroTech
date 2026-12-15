@@ -1,5 +1,6 @@
 package com.agrotech.agroauth.exception;
 
+import com.agrotech.agroauth.otp.OtpException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -42,6 +43,16 @@ public class GlobalExceptionHandler {
                 "error", ex.getMessage()
         );
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    @ExceptionHandler(OtpException.class)
+    public ResponseEntity<Map<String, Object>> handleOtp(OtpException ex) {
+        Map<String, Object> body = Map.of(
+                "timestamp", LocalDateTime.now().toString(),
+                "status", ex.getStatus().value(),
+                "error", ex.getMessage()
+        );
+        return ResponseEntity.status(ex.getStatus()).body(body);
     }
 
     @ExceptionHandler(DisabledException.class)

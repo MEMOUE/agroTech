@@ -2,6 +2,7 @@ package com.agrotech.agroauth.controller;
 
 import com.agrotech.agroauth.dto.*;
 import com.agrotech.agroauth.service.AuthService;
+import com.agrotech.agroauth.service.PhoneAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -24,6 +25,7 @@ import java.security.Principal;
 public class AuthController {
 
     private final AuthService authService;
+    private final PhoneAuthService phoneAuthService;
 
     @Operation(summary = "Créer un compte", description = "Enregistre un nouvel utilisateur et retourne un token JWT")
     @ApiResponses({
@@ -47,6 +49,27 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @Operation(summary = "Connexion par téléphone : demander un code",
+        description = "Envoie un code à 6 chiffres au numéro (SMS/WhatsApp ; écrit dans les logs en mode dev)")
+    @PostMapping("/otp/login/request")
+    public ResponseEntity<OtpSentResponse> requestLoginCode(@Valid @RequestBody PhoneLoginRequest request) {
+        return ResponseEntity.ok(phoneAuthService.requestLoginCode(request.getPhone()));
+    }
+
+    @Operation(summary = "Inscription par téléphone : demander un code",
+        description = "Vérifie la disponibilité du nom d'utilisateur et du numéro, puis envoie un code. Le compte n'est créé qu'à la validation du code.")
+    @PostMapping("/otp/register/request")
+    public ResponseEntity<OtpSentResponse> requestRegisterCode(@Valid @RequestBody PhoneRegisterRequest request) {
+        return ResponseEntity.ok(phoneAuthService.requestRegisterCode(request));
+    }
+
+    @Operation(summary = "Valider le code",
+        description = "Connecte l'utilisateur (ou crée le compte en attente) et retourne un token JWT")
+    @PostMapping("/otp/verify")
+    public ResponseEntity<AuthResponse> verifyCode(@Valid @RequestBody OtpVerifyRequest request) {
+        return ResponseEntity.ok(phoneAuthService.verify(request));
     }
 
     @Operation(
